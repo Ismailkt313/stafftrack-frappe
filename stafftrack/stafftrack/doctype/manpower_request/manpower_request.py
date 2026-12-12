@@ -16,6 +16,15 @@ class ManpowerRequest(Document):
 		if not self.is_new():
 			self.status = compute_request_status(self.name, headcount_required=self.headcount_required)
 
+	def after_insert(self):
+		frappe.publish_realtime("stafftrack_board_updated", after_commit=True)
+
+	def on_update(self):
+		frappe.publish_realtime("stafftrack_board_updated", after_commit=True)
+
+	def on_trash(self):
+		frappe.publish_realtime("stafftrack_board_updated", after_commit=True)
+
 
 def compute_request_status(request_name, headcount_required=None, exclude_allocation=None):
 	"""Return the Manpower Request status ('Open', 'Partially Filled', or 'Fulfilled')."""

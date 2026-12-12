@@ -4,7 +4,7 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-12-12 10:25:00.000000",
+ "modified": "2026-12-12 12:10:00.000000",
  "modified_by": "Administrator",
  "module": "Stafftrack",
  "name": "manpower-board",
@@ -13,6 +13,12 @@
  "roles": [
   {
    "role": "System Manager"
+  },
+  {
+   "role": "Allocation Manager"
+  },
+  {
+   "role": "Project Manager"
   }
  ],
  "script": null,

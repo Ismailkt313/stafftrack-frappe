@@ -88,10 +88,11 @@ def find_overlapping_leave(worker, start_date, end_date):
 	return rows[0] if rows else None
 
 
-def find_overlapping_allocation(worker, start_date, end_date, exclude_name=None):
-	"""Return the first Assigned Staff Allocation overlapping [start_date, end_date], if any."""
-	rows = frappe.db.sql(
-		"""
+def find_overlapping_allocations(worker, start_date, end_date, exclude_name=None, limit=None):
+	"""Return Assigned Staff Allocation rows overlapping [start_date, end_date]."""
+	limit_clause = f"LIMIT {int(limit)}" if limit else ""
+	return frappe.db.sql(
+		f"""
 		SELECT sa.name, sa.manpower_request, sa.start_date, sa.end_date, mr.project_name
 		FROM `tabStaff Allocation` sa
 		LEFT JOIN `tabManpower Request` mr ON mr.name = sa.manpower_request
@@ -101,7 +102,7 @@ def find_overlapping_allocation(worker, start_date, end_date, exclude_name=None)
 		  AND sa.start_date <= %(end_date)s
 		  AND sa.end_date >= %(start_date)s
 		ORDER BY sa.start_date ASC
-		LIMIT 1
+		{limit_clause}
 		""",
 		{
 			"worker": worker,
@@ -110,5 +111,12 @@ def find_overlapping_allocation(worker, start_date, end_date, exclude_name=None)
 			"end_date": end_date,
 		},
 		as_dict=True,
+	)
+
+
+def find_overlapping_allocation(worker, start_date, end_date, exclude_name=None):
+	"""Return the first Assigned Staff Allocation overlapping [start_date, end_date], if any."""
+	rows = find_overlapping_allocations(
+		worker, start_date, end_date, exclude_name=exclude_name, limit=1
 	)
 	return rows[0] if rows else None

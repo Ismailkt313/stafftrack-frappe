@@ -24,28 +24,69 @@ class ManpowerBoard {
 	constructor(page) {
 		this.page = page;
 		this.requests = [];
+		this.kpis = {
+			active_workforce: 0,
+			currently_deployed: 0,
+			on_leave_today: 0,
+			open_slots_needed: 0,
+		};
+		this.pending_leave_count = 0;
 		this.active_filter = "All";
 		this.selected_request = null;
 		this.availability = null;
 		this.unavailable_collapsed = false;
+		this.pending_leaves_dialog = null;
+		this._realtime_timer = null;
+
+		const user_roles = frappe.user_roles || [];
+		this.can_manage_allocations =
+			user_roles.includes("Allocation Manager") || user_roles.includes("System Manager");
+		this.is_project_manager =
+			!this.can_manage_allocations && user_roles.includes("Project Manager");
+		this.can_create_request = this.can_manage_allocations || this.is_project_manager;
 
 		this.$root = $('<div class="mpb-root"></div>').appendTo(this.page.body.addClass("no-border"));
 		this.render_skeleton();
 		this.bind_events();
+		this.bind_realtime();
 		this.refresh();
 	}
 
 	render_skeleton() {
+		const readonly_badge = this.can_manage_allocations
+			? ""
+			: `<span class="mpb-readonly-badge">${escape_html(
+					this.is_project_manager ? __("View Only — Project Manager") : __("View Only")
+				)}</span>`;
+
+		const pending_btn = this.can_manage_allocations
+			? `<button type="button" class="btn btn-default btn-sm mpb-pending-btn" data-action="pending-leaves">
+					<span>${__("Pending Leaves")}</span>
+					<span class="mpb-pending-count" data-role="pending-count">0</span>
+				</button>`
+			: "";
+
+		const log_leave_btn = this.can_manage_allocations
+			? `<button type="button" class="btn btn-default btn-sm" data-action="log-leave">
+					${__("Log Leave")}
+				</button>`
+			: "";
+
+		const new_request_btn = this.can_create_request
+			? `<button type="button" class="btn btn-primary btn-sm" data-action="new-request">
+					+ ${__("New Request")}
+				</button>`
+			: "";
+
 		this.$root.html(`
+			<div class="mpb-kpi-strip" data-role="kpis"></div>
 			<div class="mpb-toolbar">
 				<div class="mpb-filters" data-role="filters"></div>
 				<div class="mpb-actions">
-					<button type="button" class="btn btn-default btn-sm" data-action="log-leave">
-						${__("Log Leave")}
-					</button>
-					<button type="button" class="btn btn-primary btn-sm" data-action="new-request">
-						+ ${__("New Request")}
-					</button>
+					${readonly_badge}
+					${pending_btn}
+					${log_leave_btn}
+					${new_request_btn}
 				</div>
 			</div>
 			<div class="mpb-layout">
@@ -54,7 +95,9 @@ class ManpowerBoard {
 			</div>
 		`);
 
+		this.$kpis = this.$root.find('[data-role="kpis"]');
 		this.$filters = this.$root.find('[data-role="filters"]');
+		this.$pending_count = this.$root.find('[data-role="pending-count"]');
 		this.$requests_list = this.$root.find('[data-role="requests-list"]');
 		this.$workspace = this.$root.find('[data-role="workspace"]');
 	}
@@ -87,6 +130,7 @@ class ManpowerBoard {
 
 		this.$root.on("click", '[data-action="new-request"]', () => this.open_new_request_modal());
 		this.$root.on("click", '[data-action="log-leave"]', () => this.open_log_leave_modal());
+		this.$root.on("click", '[data-action="pending-leaves"]', () => this.open_pending_leaves_modal());
 
 		this.$root.on("click", '[data-action="assign-worker"]', (e) => {
 			const $btn = $(e.currentTarget);
@@ -108,17 +152,48 @@ class ManpowerBoard {
 		});
 	}
 
+	bind_realtime() {
+		if (!frappe.realtime || typeof frappe.realtime.on !== "function") {
+			return;
+		}
+		frappe.realtime.on("stafftrack_board_updated", () => {
+			this.schedule_realtime_refresh();
+		});
+	}
+
+	schedule_realtime_refresh() {
+		if (this._realtime_timer) {
+			clearTimeout(this._realtime_timer);
+		}
+		this._realtime_timer = setTimeout(() => {
+			this._realtime_timer = null;
+			if (!$(this.page.wrapper).is(":visible")) {
+				return;
+			}
+			this.refresh(this.selected_request);
+			if (this.pending_leaves_dialog && this.pending_leaves_dialog.display) {
+				this.load_pending_leaves_into_dialog(this.pending_leaves_dialog);
+			}
+		}, 150);
+	}
+
 	refresh(preferred_request = null) {
 		return frappe
 			.call({
 				method: "stafftrack.api.get_board_data",
 			})
 			.then((r) => {
-				this.requests = r.message || [];
+				const data = r.message || {};
+				this.requests = Array.isArray(data) ? data : data.requests || [];
+				this.kpis = data.kpis || this.kpis;
+				this.pending_leave_count = Number(data.pending_leave_count || 0);
+
 				if (preferred_request) {
 					this.selected_request = preferred_request;
 				}
 				this.ensure_valid_selection();
+				this.render_kpis();
+				this.render_pending_badge();
 				this.render_filters();
 				this.render_requests();
 
@@ -128,6 +203,50 @@ class ManpowerBoard {
 				this.availability = null;
 				this.render_workspace();
 			});
+	}
+
+	render_kpis() {
+		const cards = [
+			{
+				label: __("Active Workforce"),
+				value: Number(this.kpis.active_workforce || 0),
+				accent: "",
+			},
+			{
+				label: __("Currently Deployed"),
+				value: Number(this.kpis.currently_deployed || 0),
+				accent: "is-accent-green",
+			},
+			{
+				label: __("On Leave Today"),
+				value: Number(this.kpis.on_leave_today || 0),
+				accent: "is-accent-amber",
+			},
+			{
+				label: __("Open Slots Needed"),
+				value: Number(this.kpis.open_slots_needed || 0),
+				accent: "is-accent-blue",
+			},
+		];
+
+		this.$kpis.html(
+			cards
+				.map(
+					(c) => `
+					<div class="mpb-kpi-card ${c.accent}">
+						<div class="mpb-kpi-label">${escape_html(c.label)}</div>
+						<div class="mpb-kpi-value">${c.value}</div>
+					</div>
+				`
+				)
+				.join("")
+		);
+	}
+
+	render_pending_badge() {
+		if (!this.$pending_count || !this.$pending_count.length) return;
+		const count = this.pending_leave_count || 0;
+		this.$pending_count.text(count).toggleClass("has-pending", count > 0);
 	}
 
 	get_filtered_requests() {
@@ -240,7 +359,7 @@ class ManpowerBoard {
 		if (!req) {
 			this.$workspace.html(`
 				<div class="mpb-empty">
-					${__("Select a manpower request on the left or create a new request to begin allocating workers.")}
+					${__("Select a manpower request on the left or create a new request to begin.")}
 				</div>
 			`);
 			return;
@@ -270,15 +389,19 @@ class ManpowerBoard {
 								<div class="mpb-worker-name">${escape_html(w.worker_name || w.worker)}</div>
 								<div class="mpb-worker-meta">${escape_html(w.phone || w.role || "")}</div>
 							</div>
-							<button
-								type="button"
-								class="btn btn-default btn-xs mpb-btn-remove"
-								data-action="remove-worker"
-								data-allocation="${escape_attr(w.allocation_name)}"
-								data-label="${escape_attr(w.worker_name || w.worker)}"
-							>
-								${__("Remove")}
-							</button>
+							${
+								this.can_manage_allocations
+									? `<button
+										type="button"
+										class="btn btn-default btn-xs mpb-btn-remove"
+										data-action="remove-worker"
+										data-allocation="${escape_attr(w.allocation_name)}"
+										data-label="${escape_attr(w.worker_name || w.worker)}"
+									>
+										${__("Remove")}
+									</button>`
+									: ""
+							}
 						</div>
 					`
 					)
@@ -298,16 +421,20 @@ class ManpowerBoard {
 									<div class="mpb-worker-name">${escape_html(w.worker_name || w.name)}</div>
 									<div class="mpb-worker-meta">${escape_html(w.phone || w.role || "")}</div>
 								</div>
-								<button
-									type="button"
-									class="btn btn-primary btn-xs mpb-btn-assign"
-									data-action="assign-worker"
-									data-worker="${escape_attr(w.name)}"
-									data-label="${escape_attr(w.worker_name || w.name)}"
-									${is_fulfilled ? `disabled title="${escape_attr(__("Request is already Fulfilled"))}"` : ""}
-								>
-									${__("Assign")}
-								</button>
+								${
+									this.can_manage_allocations
+										? `<button
+											type="button"
+											class="btn btn-primary btn-xs mpb-btn-assign"
+											data-action="assign-worker"
+											data-worker="${escape_attr(w.name)}"
+											data-label="${escape_attr(w.worker_name || w.name)}"
+											${is_fulfilled ? `disabled title="${escape_attr(__("Request is already Fulfilled"))}"` : ""}
+										>
+											${__("Assign")}
+										</button>`
+										: ""
+								}
 							</div>
 						`
 						)
@@ -377,7 +504,7 @@ class ManpowerBoard {
 	}
 
 	handle_assign($btn, worker, worker_label) {
-		if (!this.selected_request || !worker) return;
+		if (!this.can_manage_allocations || !this.selected_request || !worker) return;
 		$btn.prop("disabled", true);
 
 		frappe
@@ -401,7 +528,7 @@ class ManpowerBoard {
 	}
 
 	handle_unassign($btn, allocation_name, worker_label) {
-		if (!allocation_name) return;
+		if (!this.can_manage_allocations || !allocation_name) return;
 		$btn.prop("disabled", true);
 
 		frappe
@@ -554,6 +681,170 @@ class ManpowerBoard {
 		});
 
 		dialog.show();
+	}
+
+	open_pending_leaves_modal() {
+		if (!this.can_manage_allocations) return;
+
+		const dialog = new frappe.ui.Dialog({
+			title: __("Pending Leave Requests"),
+			size: "large",
+			fields: [{ fieldname: "list_html", fieldtype: "HTML" }],
+		});
+
+		this.pending_leaves_dialog = dialog;
+		dialog.$wrapper.on("hidden.bs.modal", () => {
+			if (this.pending_leaves_dialog === dialog) {
+				this.pending_leaves_dialog = null;
+			}
+		});
+
+		dialog.$wrapper.on("click", '[data-action="approve-leave"]', (e) => {
+			const $btn = $(e.currentTarget);
+			const leave_name = $btn.data("leave");
+			const worker_label = $btn.data("worker-label");
+			this.handle_approve_leave($btn, dialog, leave_name, worker_label, 0);
+		});
+
+		dialog.$wrapper.on("click", '[data-action="reject-leave"]', (e) => {
+			const $btn = $(e.currentTarget);
+			const leave_name = $btn.data("leave");
+			const worker_label = $btn.data("worker-label");
+			this.handle_reject_leave($btn, dialog, leave_name, worker_label);
+		});
+
+		dialog.show();
+		this.load_pending_leaves_into_dialog(dialog);
+	}
+
+	load_pending_leaves_into_dialog(dialog) {
+		const $container = dialog.fields_dict.list_html.$wrapper;
+		$container.html(`<div class="mpb-empty">${__("Loading pending leaves...")}</div>`);
+
+		frappe
+			.call({
+				method: "stafftrack.api.get_pending_leaves",
+			})
+			.then((r) => {
+				const leaves = r.message || [];
+				if (!leaves.length) {
+					$container.html(`<div class="mpb-empty">${__("No pending leave requests.")}</div>`);
+					return;
+				}
+
+				const html = `<div class="mpb-leave-list">
+					${leaves
+						.map((leave) => {
+							const worker_label = leave.worker_name || leave.worker;
+							return `
+								<div class="mpb-leave-item">
+									<div class="mpb-leave-details">
+										<div class="mpb-leave-title">
+											<span>${escape_html(worker_label)}</span>
+											${leave.role ? `<span class="mpb-role-badge">${escape_html(__(leave.role))}</span>` : ""}
+										</div>
+										<div class="mpb-leave-meta">
+											${escape_html(format_date_range(leave.from_date, leave.to_date))}
+										</div>
+										${leave.reason ? `<div class="mpb-leave-reason">${escape_html(leave.reason)}</div>` : ""}
+									</div>
+									<div class="mpb-leave-actions">
+										<button
+											type="button"
+											class="btn btn-default btn-xs"
+											data-action="reject-leave"
+											data-leave="${escape_attr(leave.name)}"
+											data-worker-label="${escape_attr(worker_label)}"
+										>
+											${__("Reject")}
+										</button>
+										<button
+											type="button"
+											class="btn btn-primary btn-xs"
+											data-action="approve-leave"
+											data-leave="${escape_attr(leave.name)}"
+											data-worker-label="${escape_attr(worker_label)}"
+										>
+											${__("Approve")}
+										</button>
+									</div>
+								</div>
+							`;
+						})
+						.join("")}
+				</div>`;
+
+				$container.html(html);
+			});
+	}
+
+	handle_approve_leave($btn, dialog, leave_name, worker_label, force_unassign) {
+		if (!leave_name) return;
+		$btn.prop("disabled", true);
+
+		frappe
+			.call({
+				method: "stafftrack.api.approve_leave",
+				args: { leave_name, force_unassign },
+			})
+			.then((r) => {
+				const res = r.message || {};
+				if (res.conflict && !force_unassign) {
+					$btn.prop("disabled", false);
+					const allocations = res.allocations || [];
+					const summary = allocations
+						.map((a) => {
+							const project = a.project_name || a.manpower_request;
+							const dates = format_date_range(a.start_date, a.end_date);
+							return `${escape_html(project)} (${escape_html(dates)})`;
+						})
+						.join(", ");
+
+					const confirm_msg = __(
+						"{0} is currently assigned to {1}. Approving this leave will automatically unassign them and reopen the slot.",
+						[escape_html(worker_label || __("Worker")), summary]
+					);
+
+					frappe.confirm(confirm_msg, () => {
+						this.handle_approve_leave($btn, dialog, leave_name, worker_label, 1);
+					});
+					return;
+				}
+
+				frappe.show_alert({
+					message: force_unassign
+						? __("Leave approved and conflicting assignment(s) removed.")
+						: __("Leave approved for {0}.", [worker_label || __("worker")]),
+					indicator: "green",
+				});
+				this.load_pending_leaves_into_dialog(dialog);
+				return this.refresh(this.selected_request);
+			})
+			.catch(() => {
+				$btn.prop("disabled", false);
+			});
+	}
+
+	handle_reject_leave($btn, dialog, leave_name, worker_label) {
+		if (!leave_name) return;
+		$btn.prop("disabled", true);
+
+		frappe
+			.call({
+				method: "stafftrack.api.reject_leave",
+				args: { leave_name },
+			})
+			.then(() => {
+				frappe.show_alert({
+					message: __("Leave rejected for {0}.", [worker_label || __("worker")]),
+					indicator: "orange",
+				});
+				this.load_pending_leaves_into_dialog(dialog);
+				return this.refresh(this.selected_request);
+			})
+			.catch(() => {
+				$btn.prop("disabled", false);
+			});
 	}
 }
 

@@ -3,11 +3,15 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import today
 from stafftrack import api
+from stafftrack.setup import ensure_roles
 
 
 class TestStaffAllocation(IntegrationTestCase):
 	def setUp(self):
+		ensure_roles()
+		frappe.set_user("Administrator")
 		frappe.db.delete("Staff Allocation")
 		frappe.db.delete("Staff Leave")
 		frappe.db.delete("Manpower Request")
@@ -65,6 +69,25 @@ class TestStaffAllocation(IntegrationTestCase):
 			}
 		).insert()
 
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def _ensure_test_user(self, email, role):
+		if frappe.db.exists("User", email):
+			return email
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": role,
+				"enabled": 1,
+				"user_type": "System User",
+				"send_welcome_email": 0,
+				"roles": [{"role": role}],
+			}
+		).insert(ignore_permissions=True)
+		return user.name
+
 	def test_invalid_dates_blocked(self):
 		alloc = frappe.get_doc(
 			{
@@ -78,9 +101,7 @@ class TestStaffAllocation(IntegrationTestCase):
 		self.assertRaises(frappe.ValidationError, alloc.insert)
 
 	def test_approved_leave_overlap_blocked(self):
-		api.quick_create_leave(
-			self.worker_1.name, "2026-12-15", "2026-12-16", reason="Medical"
-		)
+		api.quick_create_leave(self.worker_1.name, "2026-12-15", "2026-12-16", reason="Medical")
 		alloc = frappe.get_doc(
 			{
 				"doctype": "Staff Allocation",
@@ -129,11 +150,19 @@ class TestStaffAllocation(IntegrationTestCase):
 		res2 = api.assign_worker(self.req_1.name, self.worker_2.name)
 		self.assertEqual(res2["status"], "Fulfilled")
 
-		# Board data check
+		# Leave today for KPI verification
+		current_day = today()
+		api.quick_create_leave(self.worker_2.name, current_day, current_day, reason="Today test")
+
+		# Board data & KPIs check
 		board = api.get_board_data()
-		req1_row = next(r for r in board if r["name"] == self.req_1.name)
+		req1_row = next(r for r in board["requests"] if r["name"] == self.req_1.name)
 		self.assertEqual(req1_row["assigned_count"], 2)
 		self.assertEqual(len(req1_row["assigned_workers"]), 2)
+		self.assertEqual(board["kpis"]["active_workforce"], 2)
+		self.assertEqual(board["kpis"]["currently_deployed"], 2)
+		self.assertEqual(board["kpis"]["on_leave_today"], 1)
+		self.assertEqual(board["kpis"]["open_slots_needed"], 1)
 
 		# Unassign drops back to Partially Filled
 		res_unassign = api.unassign_worker(res1["allocation"])
@@ -145,3 +174,68 @@ class TestStaffAllocation(IntegrationTestCase):
 			frappe.db.get_value("Manpower Request", self.req_1.name, "status"),
 			"Open",
 		)
+
+	def test_reverse_conflict_leave_approval(self):
+		assign_res = api.assign_worker(self.req_2.name, self.worker_1.name)
+		self.assertEqual(assign_res["status"], "Fulfilled")
+
+		leave = frappe.get_doc(
+			{
+				"doctype": "Staff Leave",
+				"worker": self.worker_1.name,
+				"from_date": "2026-12-17",
+				"to_date": "2026-12-18",
+				"reason": "Emergency",
+				"status": "Pending",
+			}
+		).insert()
+
+		# Without force_unassign, conflict must be returned without approving
+		res_conflict = api.approve_leave(leave.name, force_unassign=0)
+		self.assertTrue(res_conflict["conflict"])
+		self.assertEqual(len(res_conflict["allocations"]), 1)
+		self.assertEqual(res_conflict["allocations"][0]["project_name"], "Infopark Annex")
+		self.assertEqual(frappe.db.get_value("Staff Leave", leave.name, "status"), "Pending")
+
+		# With force_unassign=1, approve leave, cancel allocation, reopen request
+		res_forced = api.approve_leave(leave.name, force_unassign=1)
+		self.assertFalse(res_forced["conflict"])
+		self.assertEqual(frappe.db.get_value("Staff Leave", leave.name, "status"), "Approved")
+		self.assertEqual(
+			frappe.db.get_value("Staff Allocation", assign_res["allocation"], "status"),
+			"Cancelled",
+		)
+		self.assertEqual(
+			frappe.db.get_value("Manpower Request", self.req_2.name, "status"),
+			"Open",
+		)
+
+	def test_rbac_enforcement(self):
+		pm_user = self._ensure_test_user("test_pm@stafftrack.com", "Project Manager")
+		ops_user = self._ensure_test_user("test_ops@stafftrack.com", "Allocation Manager")
+		worker_user = self._ensure_test_user("test_worker@stafftrack.com", "Staff Worker")
+
+		# Project Manager cannot assign, unassign, or approve leave
+		frappe.set_user(pm_user)
+		self.assertRaises(frappe.PermissionError, api.assign_worker, self.req_1.name, self.worker_1.name)
+		self.assertRaises(frappe.PermissionError, api.get_pending_leaves)
+		self.assertTrue(frappe.has_permission("Manpower Request", "create"))
+		self.assertTrue(frappe.has_permission("Staff Allocation", "read"))
+		self.assertFalse(frappe.has_permission("Staff Allocation", "write"))
+
+		# Staff Worker can create/read own Staff Leave and read Staff Allocation
+		frappe.set_user(worker_user)
+		own_leave = api.quick_create_leave(self.worker_1.name, "2026-12-21", "2026-12-22", "Rest")
+		self.assertEqual(own_leave["status"], "Pending")
+		self.assertTrue(frappe.has_permission("Staff Leave", "read", doc=own_leave["name"]))
+		self.assertTrue(frappe.has_permission("Staff Allocation", "read"))
+		self.assertFalse(frappe.has_permission("Staff Allocation", "create"))
+
+		# Allocation Manager can assign, unassign, and approve/reject leaves
+		frappe.set_user(ops_user)
+		res = api.assign_worker(self.req_1.name, self.worker_1.name)
+		self.assertEqual(res["status"], "Partially Filled")
+		unassign_res = api.unassign_worker(res["allocation"])
+		self.assertEqual(unassign_res["status"], "Open")
+		approve_res = api.approve_leave(own_leave["name"])
+		self.assertFalse(approve_res["conflict"])

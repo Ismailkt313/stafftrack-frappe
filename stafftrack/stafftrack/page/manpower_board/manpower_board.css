@@ -3,6 +3,63 @@
 	color: var(--text-color);
 }
 
+/* KPI Strip */
+.mpb-kpi-strip {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	margin-bottom: 14px;
+}
+
+@media (max-width: 991px) {
+	.mpb-kpi-strip {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 575px) {
+	.mpb-kpi-strip {
+		grid-template-columns: 1fr;
+	}
+}
+
+.mpb-kpi-card {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md, 8px);
+	padding: 12px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.mpb-kpi-label {
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-muted);
+}
+
+.mpb-kpi-value {
+	font-size: 22px;
+	font-weight: 700;
+	line-height: 1.2;
+	color: var(--heading-color, var(--text-color));
+}
+
+.mpb-kpi-card.is-accent-amber .mpb-kpi-value {
+	color: #b45309;
+}
+
+.mpb-kpi-card.is-accent-green .mpb-kpi-value {
+	color: #047857;
+}
+
+.mpb-kpi-card.is-accent-blue .mpb-kpi-value {
+	color: #1d4ed8;
+}
+
 /* Top Header Bar */
 .mpb-toolbar {
 	display: flex;
@@ -71,8 +128,46 @@
 
 .mpb-actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
+}
+
+.mpb-readonly-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 4px 10px;
+	font-size: 11px;
+	font-weight: 600;
+	border-radius: 999px;
+	background: var(--control-bg, #f3f4f6);
+	color: var(--text-muted);
+	border: 1px solid var(--border-color);
+}
+
+.mpb-pending-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.mpb-pending-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	font-size: 11px;
+	font-weight: 700;
+	border-radius: 999px;
+	background: var(--control-bg, #e5e7eb);
+	color: var(--text-color);
+}
+
+.mpb-pending-count.has-pending {
+	background: #d97706;
+	color: #ffffff;
 }
 
 /* Split Layout */
@@ -394,4 +489,56 @@
 	background: var(--control-bg, #f9fafb);
 	border: 1px dashed var(--border-color);
 	border-radius: 6px;
+}
+
+/* Pending Leaves Modal */
+.mpb-leave-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.mpb-leave-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 14px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+}
+
+.mpb-leave-details {
+	min-width: 0;
+	flex: 1 1 240px;
+}
+
+.mpb-leave-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--heading-color, var(--text-color));
+}
+
+.mpb-leave-meta {
+	font-size: 12px;
+	color: var(--text-muted);
+	margin-top: 4px;
+}
+
+.mpb-leave-reason {
+	font-size: 12px;
+	color: var(--text-color);
+	margin-top: 4px;
+}
+
+.mpb-leave-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 }

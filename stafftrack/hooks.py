@@ -96,7 +96,8 @@ app_license = "mit"
 # ------------
 
 # before_install = "stafftrack.install.before_install"
-# after_install = "stafftrack.install.after_install"
+after_install = "stafftrack.setup.ensure_roles"
+before_migrate = ["stafftrack.setup.ensure_roles"]
 
 # Uninstallation
 # ------------
