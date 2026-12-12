@@ -1,0 +1,147 @@
+{
+ "charts": [],
+ "content": "[{\"id\":\"sc_wo\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Work Orders\",\"col\":3}},{\"id\":\"sc_alloc\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Manpower Allocations\",\"col\":3}},{\"id\":\"sc_wrk\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Workers\",\"col\":3}},{\"id\":\"sc_cli\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Clients\",\"col\":3}},{\"id\":\"sp_1\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"cd_ops\",\"type\":\"card\",\"data\":{\"card_name\":\"Workforce Operations\",\"col\":6}},{\"id\":\"cd_mstr\",\"type\":\"card\",\"data\":{\"card_name\":\"Master Records\",\"col\":6}}]",
+ "creation": "2026-10-25 21:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "users",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "Workforce Management",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Workforce Operations",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Work Orders",
+   "link_count": 0,
+   "link_to": "Work Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Manpower Allocations",
+   "link_count": 0,
+   "link_to": "Manpower Allocation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Master Records",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Workers",
+   "link_count": 0,
+   "link_to": "Worker",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Clients",
+   "link_count": 0,
+   "link_to": "client",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reports & Analytics",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Manpower and Labour Cost by Work Order",
+   "link_count": 0,
+   "link_to": "Manpower and Labour Cost by Work Order",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-10-25 21:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Workforce Management",
+ "name": "Workforce Management",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 1.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "label": "Work Orders",
+   "link_to": "Work Order",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "label": "Manpower Allocations",
+   "link_to": "Manpower Allocation",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "label": "Workers",
+   "link_to": "Worker",
+   "type": "DocType"
+  },
+  {
+   "color": "Purple",
+   "doc_view": "List",
+   "label": "Clients",
+   "link_to": "client",
+   "type": "DocType"
+  },
+  {
+   "color": "Yellow",
+   "doc_view": "Report",
+   "label": "Labour Cost Report",
+   "link_to": "Manpower and Labour Cost by Work Order",
+   "type": "Report"
+  }
+ ],
+ "standard": 1,
+ "title": "Workforce Management",
+ "type": "Workspace"
+}
