@@ -173,7 +173,7 @@
 /* Split Layout */
 .mpb-layout {
 	display: flex;
-	align-items: flex-start;
+	align-items: start;
 	gap: 16px;
 }
 
@@ -189,6 +189,10 @@
 .mpb-right-panel {
 	flex: 1 1 65%;
 	min-width: 0;
+	position: sticky;
+	top: 72px;
+	max-height: calc(100vh - 96px);
+	overflow-y: auto;
 	background: var(--card-bg);
 	border: 1px solid var(--border-color);
 	border-radius: var(--border-radius-md, 8px);
@@ -204,6 +208,9 @@
 		flex: 1 1 100%;
 		max-width: 100%;
 		width: 100%;
+		position: static;
+		max-height: none;
+		overflow-y: visible;
 	}
 }
 

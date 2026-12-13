@@ -291,13 +291,7 @@ def approve_leave(leave_name, force_unassign=0):
 			"allocations": conflicts,
 		}
 
-	unassigned = []
-	for conflict in conflicts:
-		alloc = frappe.get_doc("Staff Allocation", conflict.name)
-		if alloc.status != "Cancelled":
-			alloc.status = "Cancelled"
-			alloc.save()
-			unassigned.append(alloc.name)
+	unassigned = [conflict.name for conflict in conflicts]
 
 	leave.status = "Approved"
 	leave.save()

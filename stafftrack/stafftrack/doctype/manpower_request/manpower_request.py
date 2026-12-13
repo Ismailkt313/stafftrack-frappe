@@ -4,11 +4,13 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, getdate
+from frappe.utils import cint, getdate, today
 
 
 class ManpowerRequest(Document):
 	def validate(self):
+		if self.is_new() and self.start_date and getdate(self.start_date) < getdate(today()):
+			frappe.throw(_("Start Date cannot be in the past."))
 		if self.start_date and self.end_date and getdate(self.start_date) > getdate(self.end_date):
 			frappe.throw(_("Start Date cannot be after End Date."))
 		if cint(self.headcount_required) < 1:

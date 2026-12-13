@@ -56,8 +56,8 @@ class ManpowerBoard {
 		const readonly_badge = this.can_manage_allocations
 			? ""
 			: `<span class="mpb-readonly-badge">${escape_html(
-					this.is_project_manager ? __("View Only — Project Manager") : __("View Only")
-				)}</span>`;
+				this.is_project_manager ? __("View Only — Project Manager") : __("View Only")
+			)}</span>`;
 
 		const pending_btn = this.can_manage_allocations
 			? `<button type="button" class="btn btn-default btn-sm mpb-pending-btn" data-action="pending-leaves">
@@ -124,7 +124,8 @@ class ManpowerBoard {
 			if (name && name !== this.selected_request) {
 				this.selected_request = name;
 				this.render_requests();
-				this.load_availability(name);
+				this.scroll_workspace_top();
+				this.load_availability(name, true);
 			}
 		});
 
@@ -268,7 +269,13 @@ class ManpowerBoard {
 		}
 	}
 
-	load_availability(request_name) {
+	scroll_workspace_top() {
+		if (this.$workspace && this.$workspace[0]) {
+			this.$workspace[0].scrollTop = 0;
+		}
+	}
+
+	load_availability(request_name, scroll_to_top = false) {
 		return frappe
 			.call({
 				method: "stafftrack.api.get_worker_availability",
@@ -280,6 +287,9 @@ class ManpowerBoard {
 				}
 				this.availability = r.message || null;
 				this.render_workspace();
+				if (scroll_to_top) {
+					this.scroll_workspace_top();
+				}
 			});
 	}
 
@@ -382,16 +392,15 @@ class ManpowerBoard {
 		const assigned_html = assigned_workers.length
 			? `<div class="mpb-worker-grid">
 				${assigned_workers
-					.map(
-						(w) => `
+				.map(
+					(w) => `
 						<div class="mpb-worker-card is-assigned">
 							<div class="mpb-worker-info">
 								<div class="mpb-worker-name">${escape_html(w.worker_name || w.worker)}</div>
 								<div class="mpb-worker-meta">${escape_html(w.phone || w.role || "")}</div>
 							</div>
-							${
-								this.can_manage_allocations
-									? `<button
+							${this.can_manage_allocations
+							? `<button
 										type="button"
 										class="btn btn-default btn-xs mpb-btn-remove"
 										data-action="remove-worker"
@@ -400,12 +409,12 @@ class ManpowerBoard {
 									>
 										${__("Remove")}
 									</button>`
-									: ""
-							}
+							: ""
+						}
 						</div>
 					`
-					)
-					.join("")}
+				)
+				.join("")}
 			</div>`
 			: `<div class="mpb-empty">${__("No workers assigned yet.")}</div>`;
 
@@ -414,16 +423,15 @@ class ManpowerBoard {
 			: available.length
 				? `<div class="mpb-worker-grid">
 					${available
-						.map(
-							(w) => `
+					.map(
+						(w) => `
 							<div class="mpb-worker-card">
 								<div class="mpb-worker-info">
 									<div class="mpb-worker-name">${escape_html(w.worker_name || w.name)}</div>
 									<div class="mpb-worker-meta">${escape_html(w.phone || w.role || "")}</div>
 								</div>
-								${
-									this.can_manage_allocations
-										? `<button
+								${this.can_manage_allocations
+								? `<button
 											type="button"
 											class="btn btn-primary btn-xs mpb-btn-assign"
 											data-action="assign-worker"
@@ -433,12 +441,12 @@ class ManpowerBoard {
 										>
 											${__("Assign")}
 										</button>`
-										: ""
-								}
+								: ""
+							}
 							</div>
 						`
-						)
-						.join("")}
+					)
+					.join("")}
 				</div>`
 				: `<div class="mpb-empty">${__("No free {0} workers available for these dates.", [escape_html(req.role_required)])}</div>`;
 
@@ -448,8 +456,8 @@ class ManpowerBoard {
 			: unavailable.length
 				? `<div class="mpb-worker-grid">
 					${unavailable
-						.map(
-							(w) => `
+					.map(
+						(w) => `
 							<div class="mpb-worker-card is-unavailable">
 								<div class="mpb-worker-info">
 									<div class="mpb-worker-name">${escape_html(w.worker_name || w.name)}</div>
@@ -457,8 +465,8 @@ class ManpowerBoard {
 								</div>
 							</div>
 						`
-						)
-						.join("")}
+					)
+					.join("")}
 				</div>`
 				: `<div class="mpb-empty">${__("All active {0} workers are free.", [escape_html(req.role_required)])}</div>`;
 
